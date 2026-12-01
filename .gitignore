@@ -1,0 +1,17 @@
+# Python stuff
+.venv
+.python-version
+pyproject.toml
+__pycache__
+uv.lock
+*.pyc
+src
+
+# C compilation stuff
+*.so
+*.dSYM
+*.pyd
+build
+
+# vscode stuff
+.vscode
