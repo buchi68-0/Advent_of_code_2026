@@ -16,6 +16,10 @@ static const char *const HELP_MESSAGE = ""
 "\n"
 "if 1 and 2 are present, both are printed\n"
 "By default all 2 parts are done\n"
+"\n"
+"Goal of the day:\n"
+"Find the 3 most common (phase 1) or 3 least common (phase 2)"
+" values in a list, and multiply these values\n"
 "";
 
 static PyObject *builtins_module;
@@ -142,7 +146,7 @@ static void part1(void)
     PyLong_AsUnsignedLongLong(Value3);
 
     Py_DECREF(sorted_items);
-    PySys_FormatStdout("Part one result: %llu\n", result);
+    PySys_FormatStdout("Day 1, Part one result: %llu\n", result);
     return;
 }
 
@@ -239,7 +243,7 @@ static void part2(void)
     PyLong_AsUnsignedLongLong(Value3);
 
     Py_DECREF(sorted_items);
-    PySys_FormatStdout("Part two result: %llu\n", result);
+    PySys_FormatStdout("Day 1, Part two result: %llu\n", result);
     return;
 }
 
@@ -248,6 +252,8 @@ static PyObject *main(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(args))
     PyObject *argv;
     int ac;
     wchar_t **av;
+    struct timespec t1;
+    struct timespec t2;
 
     argv = PySys_GetObject("argv");
     av = sys_argv_to_db_pointer(argv, &ac);
@@ -274,15 +280,35 @@ static PyObject *main(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(args))
         PyErr_Print();
         Py_RETURN_NONE;
     }
-    if (flags & PHASE1) part1();
-    if (PyErr_Occurred()) {
-        PyErr_Print();
-        Py_RETURN_NONE;
+    if (flags & PHASE1) {
+        if (flags & FLAG_DEBUG) {
+            timespec_get(&t1, TIME_UTC);
+        }
+        part1();
+        if (flags & FLAG_DEBUG) {
+            timespec_get(&t2, TIME_UTC);
+            printf("Time for phase 1: ");
+            print_time(&t1, &t2);
+        }
+        if (PyErr_Occurred()) {
+            PyErr_Print();
+            Py_RETURN_NONE;
+        }
     }
-    if (flags & PHASE2) part2();
-    if (PyErr_Occurred()) {
-        PyErr_Print();
-        Py_RETURN_NONE;
+    if (flags & PHASE2) {
+        if (flags & FLAG_DEBUG) {
+            timespec_get(&t1, TIME_UTC);
+        }
+        part2();
+        if (flags & FLAG_DEBUG) {
+            timespec_get(&t2, TIME_UTC);
+            printf("Time for phase 2: ");
+            print_time(&t1, &t2);
+        }
+        if (PyErr_Occurred()) {
+            PyErr_Print();
+            Py_RETURN_NONE;
+        }
     }
     Py_RETURN_NONE;
 }

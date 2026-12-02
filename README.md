@@ -69,5 +69,27 @@ a -d flag will display the time of each answers
 
 ```bash
 python -m day_01 1 # does only the first part
-python -m day_02 2 # does only the second part
+python -m day_01 2 # does only the second part
 ```
+
+## AI Usage for this project
+
+Since the CPython language is kind of obscure, just when you learn it,
+I do use AI, but only to know how C API python calls work, **NOT FOR THE ACTUAL PUZZLES**
+
+Here's an example of prompts I made (day 1):
+
+| Prompt | Answer |
+| --- | --- |
+| How to get a function from a module | PyObject_GetAttr or PyObject_GetAttrString, like any object |
+| How do I use a custom key for the sorted builtin | use the "key" key-word argument for sorted |
+| Compiler says I gave PyObject (*)(PyObject *) for the builtin func, why ? | you need to make a Callable |
+| How do I make a Callable from C func | Use PyCFunction_New, using a PyModuleDef with your C func, using METH_O since it takes only one arg |
+
+Here's an example of things NOT made using AI (day 1):
+
+- Using dicts to count for each keys their occurence
+- using the 2-uple list returned by "PyDict_Items" to get a pair of key and number of occurences
+- using the sorted builtin, which uses only the second item of the 2-uple for sorting
+- using the key-word "reversed" with Py_True for phase 1, so the first 3 elements are the more frequent
+- copying the part1 for part2, but changing the "reversed" keyword to Py_False since I need the smallest first

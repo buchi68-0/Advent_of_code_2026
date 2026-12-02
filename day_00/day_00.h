@@ -107,3 +107,9 @@ static int parse_args(int ac, wchar_t **av)
     if (!seen_positional) flag |= (PHASE1 | PHASE2);
     return flag;
 }
+
+static void print_time(struct timespec *t1, struct timespec *t2)
+{
+    printf("<not finished> %ld.%.2lds | %ldns\n", (t2->tv_sec - t1->tv_sec), (t2->tv_nsec - t1->tv_nsec) / 10000000L, (t2->tv_sec - t1->tv_sec) * 1000000000L + (t2->tv_nsec - t1->tv_nsec));
+    return;
+}
