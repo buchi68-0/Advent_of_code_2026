@@ -5,7 +5,7 @@
     #include <limits.h>
     #define PHASE1 1
     #define PHASE2 2
-    #define FLAG_DEBUG 3
+    #define FLAG_DEBUG 4
     #define HELP 8
 
 typedef struct option_s {
