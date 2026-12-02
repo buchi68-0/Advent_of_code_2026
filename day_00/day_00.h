@@ -1,9 +1,12 @@
-#include <Python.h>
-#include <limits.h>
-#define PHASE1 1
-#define PHASE2 2
-#define FLAG_DEBUG 3
-#define HELP 8
+#ifndef DAY_00_H
+#define DAY_00_H
+
+    #include <Python.h>
+    #include <limits.h>
+    #define PHASE1 1
+    #define PHASE2 2
+    #define FLAG_DEBUG 3
+    #define HELP 8
 
 typedef struct option_s {
     const wchar_t *long_;
@@ -19,6 +22,12 @@ option_t OPTIONS[] = {
     {L"--debug", 'd', FLAG_DEBUG, 0},
     {NULL, 0, 0, 0},
 };
+
+/*
+ * Builtin module, for the read builtin, and other per-day needed.
+ * Must be set in the PyModule_INIT func
+ */
+static PyObject *builtins_module;
 
 /*
  * converts "argv" (actually, any list[str] into a wchar_t** usable in C)
@@ -108,8 +117,48 @@ static int parse_args(int ac, wchar_t **av)
     return flag;
 }
 
+/* Prints the time between t1 and t2. No rounding */
 static void print_time(struct timespec *t1, struct timespec *t2)
 {
-    printf("<not finished> %ld.%.2lds | %ldns\n", (t2->tv_sec - t1->tv_sec), (t2->tv_nsec - t1->tv_nsec) / 10000000L, (t2->tv_sec - t1->tv_sec) * 1000000000L + (t2->tv_nsec - t1->tv_nsec));
+    long diff_sec = (t2->tv_sec - t1->tv_sec);
+    long diff_nsec = (t2->tv_nsec - t1->tv_nsec);
+
+    if (diff_nsec < 0) {
+        diff_sec -= 1;
+        diff_nsec += 1000000000L;
+    }
+    if (diff_sec <= 0) {
+        if (diff_nsec <= 100000L) {
+            printf("%ldns\n", diff_nsec);
+        } else if (diff_nsec <= 100000000) {
+            printf("%ld.%.2ldus\n", diff_nsec / 1000L, (diff_nsec % 1000L) / 10L);
+        } else {
+            printf("%ld.%.2ldms\n", diff_nsec / 1000000L, (diff_nsec % 1000000L) / 10000L);
+        }
+    } else if (diff_sec <= 60) {
+        printf("%ld.%.2lds\n", diff_sec, diff_nsec / 10000000L);
+    } else {
+        printf("%ld min, %.2ld.%.2lds\n", diff_sec / 60, diff_sec % 60, diff_nsec / 10000000L);
+    }
     return;
 }
+
+/* Reads the input */
+static PyObject *read_input(const char *filename)
+{
+    PyObject *f = PyObject_CallFunction(PyObject_GetAttrString(builtins_module, "open"), "s", filename);
+    PyObject *r;
+
+    if (!f) {
+        return NULL;
+    }
+    r = PyObject_CallMethod(f, "read", NULL);
+    PyObject_CallMethod(f, "close", NULL);
+    if (!r) {
+        return NULL;
+    }
+    return r;
+}
+
+
+#endif /* DAY_00_H defined */

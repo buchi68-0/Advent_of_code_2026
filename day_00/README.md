@@ -2,4 +2,9 @@
 
 common parsing utils, such as the command-line argument parsing.
 
-yes it is a .h that defines a func.
+The main function is also common for each days, so it's there as well.
+
+It is included, .c directly, after having defined part1 and part2
+
+the .h should be included on the top of each day's main
+
