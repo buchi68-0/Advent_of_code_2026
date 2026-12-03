@@ -33,7 +33,17 @@ source .venv/bin/activate
 
 then just run python -m day_01
 
-the compilation might not use the right version if you don't activate venv
+> [!IMPORTANT]
+> the compilation might not use the right version if you don't activate venv
+>
+> So make sure your activated environment is the one that your python command will use.
+
+> [!TIP]
+> The compiled binaries are of the form `<filename>.cpython-<python version>-<arch>-<os>.<lib extension>`
+>
+> Thus you can check the "`<python version>`" part,
+> for example 313,
+> to check if the libraries have been compiled correctly
 
 ## Compilation
 
@@ -57,8 +67,10 @@ To compile only one day, pass its directory name with `AOC_DAY`:
 cmake -S . -B build-selected -DAOC_DAY=day_01 && cmake --build build-selected --parallel
 ```
 
-Use a different build directory when changing the CMake source directory; CMake
-cannot reuse a build cache previously configured for a different source tree.
+> [!NOTE]
+> Use a different build directory when changing the CMake source directory;
+>
+> CMake cannot reuse a build cache previously configured for a different source tree.
 
 ## Usage
 
@@ -92,7 +104,7 @@ Here's an example of prompts I made (day 1):
 | --- | --- |
 | How to get a function from a module | PyObject_GetAttr or PyObject_GetAttrString, like any object |
 | How do I use a custom key for the sorted builtin | use the "key" key-word argument for sorted |
-| Compiler says I gave PyObject (*)(PyObject *) for the builtin func, why ? | you need to make a Callable |
+| Compiler says I gave `PyObject (*)(PyObject *)` for the builtin func, why ? | you need to make a Callable |
 | How do I make a Callable from C func | Use PyCFunction_New, using a PyModuleDef with your C func, using METH_O since it takes only one arg |
 
 Here's an example of things NOT made using AI (day 1):
@@ -102,3 +114,5 @@ Here's an example of things NOT made using AI (day 1):
 - using the sorted builtin, which uses only the second item of the 2-uple for sorting
 - using the key-word "reversed" with Py_True for phase 1, so the first 3 elements are the more frequent
 - copying the part1 for part2, but changing the "reversed" keyword to Py_False since I need the smallest first
+
+I also do use AI for the CMakeLists.txt
