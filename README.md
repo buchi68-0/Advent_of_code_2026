@@ -42,14 +42,23 @@ The compilation of each individual modules will be made using cmake
 here's how you'd compile one day:
 
 ```bash
-cmake -S day_01 -B build && cmake --build build --parallel
+cmake -S day_01 -B day_01/build && cmake --build day_01/build
 ```
 
 and here's how you'd compile everything:
 
 ```bash
-cmake -S . -B build && cmake --build build --parallel
+cmake -S . -B build-all && cmake --build build-all --parallel
 ```
+
+To compile only one day, pass its directory name with `AOC_DAY`:
+
+```bash
+cmake -S . -B build-selected -DAOC_DAY=day_01 && cmake --build build-selected --parallel
+```
+
+Use a different build directory when changing the CMake source directory; CMake
+cannot reuse a build cache previously configured for a different source tree.
 
 ## Usage
 

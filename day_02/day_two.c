@@ -1,5 +1,5 @@
 /*
- * Advent of Code day 1
+ * Advent of Code day 2
  */
 
 #define PY_SSIZE_T_CLEAN

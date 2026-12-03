@@ -1,12 +1,12 @@
 /*
- * Advent of Code day 1
+ * Advent of Code day 2
  */
 
 #define PY_SSIZE_T_CLEAN
 #include "../day_00/day_00.h"
 
 static const char *const HELP_MESSAGE = ""
-"Advent of Code 2026 day 2\n"
+"Advent of Code 2026 day 3\n"
 "usage: python -m %ls [<options>]\n"
 "Options:\n"
 "- 1 => only show answer for the first part\n"
@@ -18,7 +18,27 @@ static const char *const HELP_MESSAGE = ""
 "By default all 2 parts are done\n"
 "\n"
 "Goal of the day:\n"
-"Find how many squares in a map\n"
+"- Part 1: find squares in a grid (only corners)\n"
+"e.g.:\n"
+"#...#\n"
+".....\n"
+".....\n"
+".....\n"
+"#...#\n"
+"this is one square.\n"
+"- Part 2: also find the squares, but they can be rotated\n"
+"e.g.:\n"
+".#...\n"
+"....#\n"
+".....\n"
+"#....\n"
+"...#.\n"
+"or:\n"
+"..#..\n"
+".....\n"
+"#...#\n"
+".....\n"
+"..#..\n"
 "";
 
 static void part1(void)
@@ -104,20 +124,20 @@ static void part2(void)
 #include "../day_00/main.c"
 
 static PyMethodDef day_one_methods[] = {
-    {"main", &py_main, METH_NOARGS, "main entry point of day 2"},
+    {"main", &py_main, METH_NOARGS, "main entry point of day 3"},
     {NULL, NULL, 0, NULL}
 };
 
 static struct PyModuleDef day_one_module = {
     PyModuleDef_HEAD_INIT,
-    .m_name = "day_two",
-    .m_doc = "Advent of Code day 2 module.",
+    .m_name = "day_three",
+    .m_doc = "Advent of Code day 3 module.",
     .m_size = -1,
     .m_methods = day_one_methods,
 };
 
 PyMODINIT_FUNC
-PyInit_day_two(void)
+PyInit_day_three(void)
 {
     builtins_module = PyImport_ImportModule("builtins");
     if (!builtins_module) return NULL;

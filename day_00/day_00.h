@@ -128,9 +128,9 @@ static void print_time(struct timespec *t1, struct timespec *t2)
         diff_nsec += 1000000000L;
     }
     if (diff_sec <= 0) {
-        if (diff_nsec <= 100000L) {
+        if (diff_nsec <= 10000L) {
             printf("%ldns\n", diff_nsec);
-        } else if (diff_nsec <= 100000000) {
+        } else if (diff_nsec <= 10000000) {
             printf("%ld.%.2ldus\n", diff_nsec / 1000L, (diff_nsec % 1000L) / 10L);
         } else {
             printf("%ld.%.2ldms\n", diff_nsec / 1000000L, (diff_nsec % 1000000L) / 10000L);

@@ -12,6 +12,8 @@ src
 *.dSYM
 *.pyd
 build
+build-all
+build-selected
 
 # vscode stuff
 .vscode

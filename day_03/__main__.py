@@ -1,3 +1,3 @@
-from . import day_two
+from . import day_three
 
-day_two.main()
+day_three.main()
