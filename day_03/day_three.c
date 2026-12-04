@@ -1,5 +1,5 @@
 /*
- * Advent of Code day 2
+ * Advent of Code day 3
  */
 
 #define PY_SSIZE_T_CLEAN
@@ -123,17 +123,17 @@ static void part2(void)
 
 #include "../day_00/main.c"
 
-static PyMethodDef day_one_methods[] = {
+static PyMethodDef day_three_methods[] = {
     {"main", &py_main, METH_NOARGS, "main entry point of day 3"},
     {NULL, NULL, 0, NULL}
 };
 
-static struct PyModuleDef day_one_module = {
+static struct PyModuleDef day_three_module = {
     PyModuleDef_HEAD_INIT,
     .m_name = "day_three",
     .m_doc = "Advent of Code day 3 module.",
     .m_size = -1,
-    .m_methods = day_one_methods,
+    .m_methods = day_three_methods,
 };
 
 PyMODINIT_FUNC
@@ -142,7 +142,7 @@ PyInit_day_three(void)
     builtins_module = PyImport_ImportModule("builtins");
     if (!builtins_module) return NULL;
 
-    PyObject *module = PyModule_Create(&day_one_module);
+    PyObject *module = PyModule_Create(&day_three_module);
 
     if (!module) return NULL;
 

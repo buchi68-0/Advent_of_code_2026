@@ -140,17 +140,17 @@ static void part2(void)
 
 #include "../day_00/main.c"
 
-static PyMethodDef day_one_methods[] = {
+static PyMethodDef day_two_methods[] = {
     {"main", &py_main, METH_NOARGS, "main entry point of day 2"},
     {NULL, NULL, 0, NULL}
 };
 
-static struct PyModuleDef day_one_module = {
+static struct PyModuleDef day_two_module = {
     PyModuleDef_HEAD_INIT,
     .m_name = "day_two",
     .m_doc = "Advent of Code day 2 module.",
     .m_size = -1,
-    .m_methods = day_one_methods,
+    .m_methods = day_two_methods,
 };
 
 PyMODINIT_FUNC
@@ -159,7 +159,7 @@ PyInit_day_two(void)
     builtins_module = PyImport_ImportModule("builtins");
     if (!builtins_module) return NULL;
 
-    PyObject *module = PyModule_Create(&day_one_module);
+    PyObject *module = PyModule_Create(&day_two_module);
 
     if (!module) return NULL;
 
