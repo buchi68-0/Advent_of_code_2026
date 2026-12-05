@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.18)
 project(advent_of_code_2026 LANGUAGES C)
 
 set(AOC_DAY "" CACHE STRING "Build only this day (for example: day_01)")
+option(DEBUG "Enable debug compilation flags" OFF)
+
+if(DEBUG)
+    add_compile_options(-g)
+endif()
 
 file(GLOB day_directories CONFIGURE_DEPENDS LIST_DIRECTORIES true
     "${CMAKE_CURRENT_SOURCE_DIR}/day_*"
