@@ -104,12 +104,12 @@ static void part1(void)
         return;
     }
     wcscpy(hold_password, seed);
-    printf("actual password: %.*ls\n", len, fill_password(hold_password, start, len));
+    printf("Day 8, part one answer: %.*ls\n", len, fill_password(hold_password, start, len));
     PyMem_Free(seed);
     PyMem_Free(hold_password);
 }
 
-static wchar_t get_char_at_pos(wchar_t *seed, unsigned long long size)
+static wchar_t get_char_at_pos(wchar_t *seed, unsigned long long size, unsigned long long seed_size)
 {
     /*
      * Method:
@@ -117,18 +117,54 @@ static wchar_t get_char_at_pos(wchar_t *seed, unsigned long long size)
      * else remove seed_size from size
      * you then match size in the Sequence of sum of integers
      * (0, 1, 3, 6, 10, ...)
-     * (0 <= x < 1 or 1 <= x < 3; ...)
-     * note y, the position x in the sequence
+     * (0 <= size < 1 or 1 <= size < 3; ...)
+     * note y, the position size in the sequence
      * (0 => 0, 1 => 1, 2 => 1, 3 => 2, 4 => 2, 5 => 2, 6 => 3, ...)
-     * you get z, the position of x in the sub-sequence
+     * you get z, the position of size in the sub-sequence
      * (0 => 0, 1 => 0, 2 => 1, 3 => 0, 4 => 1, 5 => 2, 6 => 0, ...)
-     * the final position in the seed is: 2x - z
+     * the final position in the seed is: 2y - z
      * (call recusively if you get a position greater than or equal to the seed).
      */
+    if (size < seed_size) {
+        return seed[size];
+    }
+    unsigned long long x = 0;
+    unsigned long long incr = 1;
+    unsigned long long y = 0;
+    unsigned long long z;
+    size -= seed_size;
+    while (x + incr <= size) {
+        x += incr;
+        incr++;
+        y++;
+    }
+    // x is the number in the sum sequence (i.e., 1, 3, 6, 10, ...)
+    z = size - x; // x is less than size, and less than y
+    return get_char_at_pos(seed, 2 * y - z, seed_size);
 }
 
 static void part2(void)
 {
+    int size;
+    wchar_t **input = get_input(&size);
+    wchar_t *seed;
+    int start;
+    int len;
+
+    if (!input) {if (!PyErr_Occurred()) PyErr_NoMemory(); return;}
+    seed = parse_actual_seed(input, &start, &len);
+    for (int i = 0; i < size; i++) PyMem_Free(input[i]);
+    PyMem_Free(input);
+    if (!seed) {if (!PyErr_Occurred()) PyErr_NoMemory(); return;}
+    unsigned long long real_start = (unsigned long long)start + 100000000000000ULL - 1ULL;
+    unsigned long long seed_size = (unsigned long long)wcslen(seed);
+
+    printf("Day 8, part two answer: ");
+    for (int i = 0; i < len; i++) {
+        printf("%lc", get_char_at_pos(seed, real_start, seed_size));
+        real_start++;
+    }
+    printf("\n");
     return;
 }
 
