@@ -945,7 +945,7 @@ static PyObject *solve_with_equation(PyObject *dict, PyObject *key)
     return Py_BuildValue("(ii)", x, y);
 }
 
-static void part2(void)
+static void part2__old(void)
 {
     PyObject *dict = PyDict_New();
     int size;
@@ -967,6 +967,25 @@ error:
     Py_DECREF(dict);
     for (int i = 0; i < size; i++) PyMem_Free(input[i]);
     PyMem_Free(input);
+    return;
+}
+
+static void part2(void)
+{
+    PyObject *pure_python_module = PyImport_ImportModule("day_07.day_seven_part_2");
+
+    if (!pure_python_module) return;
+    PyObject *part2_main = PyObject_GetAttrString(pure_python_module, "main");
+    Py_DECREF(pure_python_module);
+    if (!part2_main) return;
+    PyObject *tuple = PyTuple_New(0);
+    if (!tuple) {Py_DECREF(part2_main); return;}
+    PyObject_Call(part2_main, tuple, NULL);
+    Py_DECREF(tuple);
+    Py_DECREF(part2_main);
+    printf("note: this part has been made in full python in the file day_07/day_seven_part_2.py.\n"
+        "CPython gets fucked for this one.\n"
+        "You can see multiple prototypes, but since it wasn't working, I switched to easy mode\n");
     return;
 }
 
