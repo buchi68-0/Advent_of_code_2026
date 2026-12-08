@@ -242,12 +242,25 @@ static int solve_with_equation(PyObject *dict, PyObject *key)
     /*
      * here's the goal:
      * instead of taking the graph, we use equation.
-     * e.g.: A is +4,-5 of B
-     * becomes A = B + (4, -5)
-     * these are our lines from the input
-     * when solving for a variable, multiple possibilities arise:
-     * - either only one equation links this node, thus you need to solve the inequalities using this equation
-     * - multiple are possible, and thus you can try to solve with only one of the variables
+     * we take all variables used from key in the dict, until we cannot find any more references
+     * we place all equations in a matrix, were each number i,j is the coefficient from the variable i, at equation j
+     * Concrete example:
+     * A in middle of B and C => 2A - B - C = 0
+     * A is +14,+0 of B => A - B = (14, 0)
+     * C is at (20, 0)
+     * we solve x first:
+     * /| A | B | C | || Result
+     * 1| 2 |-1 |-1 | || 0
+     * 2| 1 |-1 | 0 | || 14
+     * 3| 0 | 0 | 1 | || 20
+     * we then use gaussian elimination to find the solution
+     * add row 3 into row 1, so row 1 becomes [2, -1, 0] [20]
+     * multiply row 2 by 2, so row 2 becomes [2, -2, 0] [28]
+     * subtract row 1 from row 2, so row 2 bomes [0, -1, 0] [8]
+     * multiple row 2 by -1, so row 2 becomes [0, 1, 0] [-8]
+     * now we known, that Ax is 20, and Bx is -8
+     * In reality, we only need to find the correct chain of everts to find A's result (B doesn't matter)
+     * the solving should be the exact same for y, so we can re-use it
      */
 }
 
