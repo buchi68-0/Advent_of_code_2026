@@ -405,8 +405,6 @@ static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
      * gets all possibilities for first point using find_possible_connections
      * make new nodes for each possibilities
      * continue until either there are no more nodes, or one circuit fullfill the conditions
-     *
-     * input gets freed itself.
      */
     u_int8_t *new_in = input_to_arr(in, max_x, max_y);
     link_list *list = NULL;
