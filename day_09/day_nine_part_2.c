@@ -73,48 +73,65 @@ static u_int8_t *input_to_arr(wchar_t **input, int max_x, int max_y)
     return new_arr;
 }
 
-typedef struct coord_list_s {
-    int x;
-    int y;
-    struct coord_list_s *next;
+typedef struct {
+    size_t first;
+    size_t last;
+    size_t cap;
+    int *data; // x, then y
 } coord_list;
 
-static int add_to_coord_list(coord_list **list, int x, int y, int max_x, u_int8_t *visited)
+int reallocate_data(coord_list *list)
 {
-    if (visited[y * max_x + x]) return 0;
-    coord_list *new_node = PyMem_Calloc(1, sizeof(coord_list));
+    size_t new_size = list->cap ? list->cap * 2 : 1024;
 
-    if (!new_node) return -1;
-    visited[y * max_x + x] = 1;
-    new_node->x = x;
-    new_node->y = y;
-    new_node->next = (*list);
-    (*list) = new_node;
+    if (!list->data) {
+        list->data = PyMem_Calloc(new_size * 2, sizeof(int));
+        if (!list->data) return -1;
+        return 0;
+    } else {
+        void *tmp = PyMem_Realloc(list->data, new_size);
+        if (!tmp) {
+            PyMem_Free(list->data);
+            return -1;
+        }
+        list->data = tmp;
+        return 0;
+    }
+}
+static int add_value(coord_list *list, int x, int y)
+{
+    if (list->first > 0) {
+        list->first--;
+        list->data[list->first * 2] = x;
+        list->data[list->first * 2 + 1] = y;
+        return 0;
+    }
+    if (list->last == list->cap) {
+        if (reallocate_data(list) < 0) return -1;
+    }
+    list->data[list->last * 2] = x;
+    list->data[list->last * 2 + 1] = y;
+    list->last++;
     return 0;
 }
 
-static void pop_coord_list(coord_list **list, int *x, int *y)
+static int add_to_coord_list(coord_list *list, int x, int y, int max_x, u_int8_t *visited)
 {
-    coord_list *node = (*list);
-    coord_list *next;
+    if (visited[y * max_x + x]) return 0;
+    visited[y * max_x + x] = 1;
+    return add_value(list, x, y);
+}
 
-    (*x) = node->x;
-    (*y) = node->y;
-    next = node->next;
-    PyMem_Free(node);
-    (*list) = next;
-    return;
+static void pop_coord_list(coord_list *list, int *x, int *y)
+{
+    (*x) = list->data[list->first * 2];
+    (*y) = list->data[list->first * 2 + 1];
+    list->first++;
 }
 
 static void free_coord_list(coord_list *list)
 {
-    coord_list *next;
-
-    while (list) {
-        next = list->next;
-        PyMem_Free(list);
-        list = next;
-    }
+    PyMem_Free(list->data);
 }
 
 static int check_integrity(u_int8_t *input, int max_x, int max_y, u_int8_t *visited)
@@ -131,7 +148,6 @@ static int check_integrity(u_int8_t *input, int max_x, int max_y, u_int8_t *visi
                 input[i * max_x + j] == 2 ||
                 input[i * max_x + j] == 4 ||
                 input[i * max_x + j] == 8) return -1;
-            if (IS_DOT(input[i * max_x + j])) continue;
             if ((input[i * max_x + j] & CONNECTS_LEFT) && (IS_LEFT_BLOCKING(input, j, i, max_x, max_y))) return -1;
             if ((input[i * max_x + j] & CONNECTS_RIGHT) && (IS_RIGHT_BLOCKING(input, j, i, max_x, max_y))) return -1;
             if ((input[i * max_x + j] & CONNECTS_UP) && (IS_UP_BLOCKING(input, j, i, max_x, max_y))) return -1;
@@ -140,33 +156,33 @@ static int check_integrity(u_int8_t *input, int max_x, int max_y, u_int8_t *visi
     }
     memset(visited, 0, sizeof(u_int8_t) * max_x * max_y);
     if (!visited) return -1;
-    coord_list *list = NULL;
+    coord_list list = {.first = 0, .last = 0, .cap = 0, .data = NULL};
     if (add_to_coord_list(&list, 0, 0, max_x, visited) < 0) return -1;
     int x;
     int y;
-    while (list) {
+    while (list.first != list.last) {
         pop_coord_list(&list, &x, &y);
         if (input[y * max_x + x] & CONNECTS_LEFT) {
             if (add_to_coord_list(&list, x - 1, y, max_x, visited) < 0) {
-                free_coord_list(list);
+                free_coord_list(&list);
                 return -1;
             }
         }
         if (input[y * max_x + x] & CONNECTS_RIGHT) {
             if (add_to_coord_list(&list, x + 1, y, max_x, visited) < 0) {
-                free_coord_list(list);
+                free_coord_list(&list);
                 return -1;
             }
         }
         if (input[y * max_x + x] & CONNECTS_UP) {
             if (add_to_coord_list(&list, x, y - 1, max_x, visited) < 0) {
-                free_coord_list(list);
+                free_coord_list(&list);
                 return -1;
             }
         }
         if (input[y * max_x + x] & CONNECTS_DOWN) {
             if (add_to_coord_list(&list, x, y + 1, max_x, visited) < 0) {
-                free_coord_list(list);
+                free_coord_list(&list);
                 return -1;
             }
         }

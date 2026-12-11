@@ -56,7 +56,7 @@ def evaluate(value: int, eq: Equation):
 
 def solve(value: int) -> None:
     cval = value
-    lines: list[tuple[Equation, Optional[Equation]]] = parse()
+    lines: list[tuple[Equation, Optional[Condition]]] = parse()
 
     for equation, condition in lines:
         if not respect_cond(value, condition):
@@ -64,7 +64,27 @@ def solve(value: int) -> None:
         value = evaluate(value, equation)
     print(f"final value for {cval}: {value}")
 
+def reverse_equation(lines: list[tuple[Equation, Optional[Condition]]], i: int, value: int) -> int:
+    sum_ = 0
+
+    if i < 0:
+        return 1
+    if not respect_cond(value, lines[i][1]):
+        sum_ += reverse_equation(lines, i - 1, value)
+    rev_val = (value - lines[i][0][1]) // lines[i][0][0]
+    if respect_cond(rev_val, lines[i][1]):
+        sum_ += reverse_equation(lines, i - 1, rev_val)
+    return sum_
+
+def solve_reverse(value: int) -> None:
+    lines: list[tuple[Equation, Optional[Condition]]] = parse()
+    nb_possible = reverse_equation(lines, len(lines) - 1, value)
+
+    print(f"answer for {value}: {nb_possible}")
+
+
 if __name__ == "__main__":
     solve(2026)
+    solve_reverse(2026)
 
 
