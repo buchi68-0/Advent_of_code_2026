@@ -2,17 +2,17 @@
 
 #include <Python.h> // for the IDE
 
-#define IS_LEFT_BLOCKING(a, x, y, mx, my) (((x) - 1) < 0 || !(a[(y) * (mx) + (x) - 1] & CONNECTS_RIGHT)) ? CONNECTS_LEFT : 0
-#define IS_RIGHT_BLOCKING(a, x, y, mx, my) (((x) + 1) >= mx || !(a[(y) * (mx) + (x) + 1] & CONNECTS_LEFT)) ? CONNECTS_RIGHT : 0
-#define IS_UP_BLOCKING(a, x, y, mx, my) ((y) - 1 < 0 || !(a[((y) - 1) * (mx) + (x)] & CONNECTS_DOWN)) ? CONNECTS_UP: 0
-#define IS_DOWN_BLOCKING(a, x, y, mx, my) (((y) + 1) >= my || !(a[((y) + 1) * (mx) + (x) - 1] & CONNECTS_UP)) ? CONNECTS_DOWN: 0
+#define IS_LEFT_BLOCKING(a, x, y, mx, my) ((((x) - 1) < 0 || !(a[(y) * (mx) + (x) - 1] & CONNECTS_RIGHT)) ? CONNECTS_LEFT : 0)
+#define IS_RIGHT_BLOCKING(a, x, y, mx, my) ((((x) + 1) >= mx || !(a[(y) * (mx) + (x) + 1] & CONNECTS_LEFT)) ? CONNECTS_RIGHT : 0)
+#define IS_UP_BLOCKING(a, x, y, mx, my) (((y) - 1 < 0 || !(a[((y) - 1) * (mx) + (x)] & CONNECTS_DOWN)) ? CONNECTS_UP: 0)
+#define IS_DOWN_BLOCKING(a, x, y, mx, my) ((((y) + 1) >= my || !(a[((y) + 1) * (mx) + (x)] & CONNECTS_UP)) ? CONNECTS_DOWN: 0)
 
 #define IS_DOT(a) ( \
     (a) == (CONNECTS_DOWN | CONNECTS_LEFT | CONNECTS_UP | CONNECTS_RIGHT) ||    \
     (a) == (CONNECTS_DOWN | CONNECTS_LEFT | CONNECTS_UP) || \
     (a) == (CONNECTS_DOWN | CONNECTS_LEFT | CONNECTS_RIGHT) || \
     (a) == (CONNECTS_DOWN | CONNECTS_UP | CONNECTS_RIGHT) ||   \
-    (a) == (CONNECTS_LEFT | CONNECTS_UP | CONNECTS_DOWN)    \
+    (a) == (CONNECTS_LEFT | CONNECTS_UP | CONNECTS_RIGHT)    \
 ) // is dot is when 3 or 4 possitions are possible
 
 typedef struct {
@@ -55,19 +55,18 @@ static void solve_points(u_int8_t *arr, int max_x, int max_y)
 static u_int8_t *input_to_arr(wchar_t **input, int max_x, int max_y)
 {
     int k;
-    u_int8_t *new_arr = PyMem_Calloc((size_t)max_x + (size_t)max_y, sizeof(u_int8_t));
+    u_int8_t *new_arr = PyMem_Calloc((size_t)max_x * (size_t)max_y, sizeof(u_int8_t));
 
     if (!new_arr) return NULL;
-    for (int j = 0; j < max_y; j++) {
-        for (int i = 0; i < max_x; i++) {
+    for (int i = 0; i < max_y; i++) {
+        for (int j = 0; j < max_x; j++) {
             k = 0;
             while (INPUT_CONV[k].cha != 0 && INPUT_CONV[k].cha != input[i][j]) k++;
             if (INPUT_CONV[k].cha == 0) {
-                fprintf(stderr, "Invalid char in input '%lc'\n", input[i][j]);
                 PyMem_Free(new_arr);
                 return NULL;
             }
-            new_arr[j * max_x + i] = INPUT_CONV[k].val;
+            new_arr[i * max_x + j] = INPUT_CONV[k].val;
         }
     }
     solve_points(new_arr, max_x, max_y);
@@ -118,13 +117,13 @@ static void free_coord_list(coord_list *list)
     }
 }
 
-static int check_integrity(u_int8_t *input, int max_x, int max_y)
+static int check_integrity(u_int8_t *input, int max_x, int max_y, u_int8_t *visited)
 {
     /* checks if any problem happened
      * problems:
      * one node has only one connection
      * one part of the input is not connected
-     * one connection goes to a blocking node (e.g. "L-L", the '-' goes into a L, which is blocking)
+     * one connection goes to a blocking node (e.g. "F-L", the '-' goes into a L, which is blocking)
      */
     for (int i = 0; i < max_y; i++) {
         for (int j = 0; j < max_x; j++) {
@@ -132,13 +131,14 @@ static int check_integrity(u_int8_t *input, int max_x, int max_y)
                 input[i * max_x + j] == 2 ||
                 input[i * max_x + j] == 4 ||
                 input[i * max_x + j] == 8) return -1;
+            if (IS_DOT(input[i * max_x + j])) continue;
             if ((input[i * max_x + j] & CONNECTS_LEFT) && (IS_LEFT_BLOCKING(input, j, i, max_x, max_y))) return -1;
             if ((input[i * max_x + j] & CONNECTS_RIGHT) && (IS_RIGHT_BLOCKING(input, j, i, max_x, max_y))) return -1;
             if ((input[i * max_x + j] & CONNECTS_UP) && (IS_UP_BLOCKING(input, j, i, max_x, max_y))) return -1;
             if ((input[i * max_x + j] & CONNECTS_DOWN) && (IS_DOWN_BLOCKING(input, j, i, max_x, max_y))) return -1;
         }
     }
-    u_int8_t *visited = PyMem_Calloc(max_x * max_y, sizeof(u_int8_t));
+    memset(visited, 0, sizeof(u_int8_t) * max_x * max_y);
     if (!visited) return -1;
     coord_list *list = NULL;
     if (add_to_coord_list(&list, 0, 0, max_x, visited) < 0) return -1;
@@ -146,31 +146,26 @@ static int check_integrity(u_int8_t *input, int max_x, int max_y)
     int y;
     while (list) {
         pop_coord_list(&list, &x, &y);
-        if (visited[y * max_x + x]) continue;
         if (input[y * max_x + x] & CONNECTS_LEFT) {
             if (add_to_coord_list(&list, x - 1, y, max_x, visited) < 0) {
-                PyMem_Free(visited);
                 free_coord_list(list);
                 return -1;
             }
         }
         if (input[y * max_x + x] & CONNECTS_RIGHT) {
             if (add_to_coord_list(&list, x + 1, y, max_x, visited) < 0) {
-                PyMem_Free(visited);
                 free_coord_list(list);
                 return -1;
             }
         }
         if (input[y * max_x + x] & CONNECTS_UP) {
             if (add_to_coord_list(&list, x, y - 1, max_x, visited) < 0) {
-                PyMem_Free(visited);
                 free_coord_list(list);
                 return -1;
             }
         }
         if (input[y * max_x + x] & CONNECTS_DOWN) {
             if (add_to_coord_list(&list, x, y + 1, max_x, visited) < 0) {
-                PyMem_Free(visited);
                 free_coord_list(list);
                 return -1;
             }
@@ -178,11 +173,9 @@ static int check_integrity(u_int8_t *input, int max_x, int max_y)
     }
     for (int i = 0; i < max_x * max_y; i++) {
         if (visited[i] == 0 && input[i] != 0) {
-            PyMem_Free(visited); // spot is innaccessible
             return -1;
         }
     }
-    PyMem_Free(visited);
     return 0;
 }
 
@@ -216,7 +209,8 @@ static int finish_find_possible_connections(u_int8_t *input, int x, int y, int m
     int i = 0;
     for (k = 0; k < sizeof(POSSIBLE_VALUES); k++) {
         if ((POSSIBLE_VALUES[k] & opened_pos) == opened_pos && (input[y * max_x + x] & POSSIBLE_VALUES[k]) == POSSIBLE_VALUES[k]) {
-            collector[i++] = POSSIBLE_VALUES[k];
+            collector[i] = POSSIBLE_VALUES[k];
+            i++;
         }
     }
     collector[i] = 0;
@@ -253,7 +247,7 @@ static int find_possible_connections(u_int8_t *input, int max_x, int max_y, u_in
 
 static u_int8_t *copy_input(u_int8_t *input, int max_x, int max_y)
 {
-    u_int8_t *new_arr = PyMem_Calloc((size_t)max_x + (size_t)max_y, sizeof(u_int8_t));
+    u_int8_t *new_arr = PyMem_Calloc((size_t)max_x * (size_t)max_y, sizeof(u_int8_t));
 
     memcpy(new_arr, input, max_x * max_y * sizeof(u_int8_t));
     return new_arr;
@@ -358,6 +352,27 @@ static void print_score_last_node(link_list *list)
 
 static void add_until_cant_arr(u_int8_t *array, int max_x, int max_y)
 {
+    int modified = 1;
+    u_int8_t collector[7] = {0};
+
+    while (modified) {
+        modified = 0;
+        for (int i = 0; i < max_y; i++) {
+            for (int j = 0; j < max_x; j++) {
+                if (IS_DOT(array[i * max_x + j])) {
+                    finish_find_possible_connections(array, j, i, max_x, max_y, collector);
+                    if (collector[0] != 0 && collector[1] == 1) {
+                        array[i * max_x + j] = collector[0];
+                        if (!(collector[0] & CONNECTS_LEFT) && j > 0) array[i * max_x + j - 1] &= ~CONNECTS_RIGHT;
+                        if (!(collector[0] & CONNECTS_RIGHT) && j < max_x) array[i * max_x + j + 1] &= ~CONNECTS_LEFT;
+                        if (!(collector[0] & CONNECTS_UP) && i > 0) array[(i - 1) * max_x + j] &= ~CONNECTS_DOWN;
+                        if (!(collector[0] & CONNECTS_DOWN) && i < max_y) array[(i + 1) * max_x + j] &= ~CONNECTS_UP;
+                        modified = 1;
+                    }
+                }
+            }
+        }
+    }
     return;
 }
 
@@ -393,6 +408,7 @@ static wchar_t **input_from_arr(u_int8_t *array, int max_x, int max_y)
             }
         }
     }
+    return new;
 }
 
 static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
@@ -407,6 +423,7 @@ static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
      * continue until either there are no more nodes, or one circuit fullfill the conditions
      */
     u_int8_t *new_in = input_to_arr(in, max_x, max_y);
+    u_int8_t *visited = PyMem_Calloc(max_x * max_y, sizeof(u_int8_t));
     link_list *list = NULL;
     u_int8_t nexts[7] = {0};
     int iter = 0;
@@ -414,7 +431,7 @@ static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
     if (add_into_list(&list, new_in, max_x, max_y) < 0) {PyMem_Free(new_in); fprintf(stderr, "allocation error.\n"); return NULL;}
     while (list) {
         if (iter % 1000 == 0) {
-            printf("current iteration nb: %d\n", iter);
+            printf("---------------------\n--- Iteration n°%d ---\n---------------------\n", iter);
             printf("score of first node: %zu\n", list->input.score);
             printf("size of list: %zu\n", debug_len_list(list));
             print_score_last_node(list);
@@ -423,12 +440,14 @@ static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
         u_int8_t *input = pop_link(&list);
         if (!input) {
             free_list(list);
+            PyMem_Free(visited);
             fprintf(stderr, "allocation error.\n");
             return NULL; // weird error
         }
         int dot_x;
         int dot_y;
         if (find_possible_connections(input, max_x, max_y, nexts, &dot_x, &dot_y) == 1) {
+            PyMem_Free(visited);
             free_list(list);
             return input;
         }
@@ -436,16 +455,22 @@ static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
             u_int8_t *new_input = copy_input(input, max_x, max_y);
             if (!new_input) {
                 free_list(list);
+                PyMem_Free(visited);
                 fprintf(stderr, "allocation error.\n");
                 return NULL;
             }
             new_input[dot_y * max_x + dot_x] = nexts[i];
-            if (check_integrity(input, max_x, max_y)) {
+            if (!(nexts[i] & CONNECTS_LEFT) && dot_x > 0) new_input[dot_y * max_x + dot_x - 1] &= ~CONNECTS_RIGHT;
+            if (!(nexts[i] & CONNECTS_RIGHT) && dot_x < max_x) new_input[dot_y * max_x + dot_x + 1] &= ~CONNECTS_LEFT;
+            if (!(nexts[i] & CONNECTS_UP) && dot_y > 0) new_input[(dot_y - 1) * max_x + dot_x] &= ~CONNECTS_DOWN;
+            if (!(nexts[i] & CONNECTS_DOWN) && dot_y < max_y) new_input[(dot_y + 1) * max_x + dot_x] &= ~CONNECTS_UP;
+            /* if (check_integrity(new_input, max_x, max_y)) {
                 PyMem_Free(new_input); // error in system (it loops in the middle, or some parts doesn't get explored)
                 continue;
             }
+            */
             add_until_cant_arr(new_input, max_y, max_x);
-            if (check_integrity(input, max_x, max_y)) {
+            if (check_integrity(input, max_x, max_y, visited)) {
                 PyMem_Free(new_input); // error in system (it loops in the middle, or some parts doesn't get explored)
                 continue;
             }
@@ -453,12 +478,14 @@ static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
                 PyMem_Free(new_input);
                 PyMem_Free(input);
                 free_list(list);
+                PyMem_Free(visited);
                 fprintf(stderr, "allocation error.\n");
                 return NULL;
             }
         }
         PyMem_Free(input);
     }
+    PyMem_Free(visited);
     fprintf(stderr, "No solution.\n");
     return NULL;
 }
@@ -472,7 +499,9 @@ static void part2(void)
     u_int8_t *solve = solve_path(input, max_x, size);
     for (int i = 0; i < size; i++) PyMem_Free(input[i]);
     PyMem_Free(input);
-    if (!solve) return;
+    if (!solve) {
+        return;
+    }
     input = input_from_arr(solve, max_x, size);
     fprintf(stderr, "grid:\n");
     for (int i = 0; i < size; i++) {

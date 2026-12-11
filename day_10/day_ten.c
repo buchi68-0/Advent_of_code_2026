@@ -265,6 +265,127 @@ typedef struct {
     int y;
 } coords;
 
+
+static int try_one_pos_no_score(link_list_t **list, char **slot, int x, int y, int steps)
+{
+    if (x <= 0 || y <= 0 || !slot[y] || slot[y][x] == '#' || slot[y][x] == '\0') return 0;
+
+    node_t new_node = {.x = x, .y = y, .steps = steps + 1, .score = 0};
+    if (add_to_list(list, new_node) < 0) return -1;
+    return 0;
+}
+
+static int add_4_orth_pos_no_score(link_list_t **list, char **slot, node_t node)
+{
+    if (try_one_pos_no_score(list, slot, node.x - 1, node.y, node.steps) < 0) return -1;
+    if (try_one_pos_no_score(list, slot, node.x + 1, node.y, node.steps) < 0) return -1;
+    if (try_one_pos_no_score(list, slot, node.x, node.y - 1, node.steps) < 0) return -1;
+    return try_one_pos_no_score(list, slot, node.x, node.y + 1, node.steps);
+}
+
+static short **make_score_array_slot(char **slot)
+{
+    int size_y = 0;
+    int size_x = strlen(slot[0]);
+
+    while (slot[size_y]) size_y++;
+    int goal_x, goal_y;
+    if (get_char(slot, '@', &goal_x, &goal_y) < 0) {
+        return NULL;
+    }
+
+    short **returned = PyMem_Calloc(size_y + 1, sizeof(short *));
+    if (!returned) {printf("memory error");return NULL;}
+    for (int i = 0; i < size_y; i++) {
+        returned[i] = PyMem_Calloc(size_x, sizeof(short));
+        if (!returned[i]) {
+            for (int j = 0; j < i; j++) PyMem_Free(returned[j]);
+            PyMem_Free(returned);
+            printf("memory error");
+            return NULL;
+        }
+    }
+    link_list_t *list = NULL; // nodes will only store x, y and steps. score is unused
+    node_t node = {.x = goal_x, .y = goal_y, .steps = 0, .score = 0};
+
+    if (add_to_list(&list, node) < 0) {
+        for (int i = 0; returned[i]; i++) PyMem_Free(returned[i]);
+        PyMem_Free(returned);
+        return NULL;
+    }
+    while (list) {
+        node_t node = pop_list(&list);
+
+        if (returned[node.y][node.x] <= node.steps) continue;
+        returned[node.y][node.x] = node.steps;
+
+        if (add_4_orth_pos_no_score(&list, slot, node) < 0) {
+            for (int i = 0; returned[i]; i++) PyMem_Free(returned[i]);
+            PyMem_Free(returned);
+            return NULL;
+        }
+    }
+    return returned;
+}
+
+static short ***make_score_array_region(char ***region)
+{
+    int nb_slots = 0;
+    short ***returned;
+
+    while (region[nb_slots]) nb_slots++;
+
+    returned = PyMem_Calloc(nb_slots + 1, sizeof(short **));
+    if (!returned) return NULL;
+    for (int i = 0; region[i]; i++) {
+        returned[i] = make_score_array_slot(region[i]);
+        if (!returned[i]) {
+            free_input((char ***[2]){(char ***)returned, NULL});
+            return NULL;
+        }
+    }
+    return returned;
+}
+
+/*
+ * score map: a short****, 1 short*** for each region, 1 short ** for each slot, that tells for each tile
+ * the minimum ammount of steps towards the goal (locally)
+ * the grid:
+ * #####
+ * #S#.#
+ * #...#
+ * #.###
+ * #..@#
+ * #####
+ * would become:
+ * 00000
+ * 05070
+ * 04560
+ * 03000
+ * 02100
+ * 00000
+ * if, for each nodes, after moving, the score is diminishing FOR ALL OF THEM
+ * the move is not counted.
+ * more specifically, is only kept all movement where any nodes are going towards the goal
+ */
+static short ****make_score_array(char ****input)
+{
+    int nb_regions = 0;
+    short ****returned;
+
+    while (input[nb_regions]) nb_regions++;
+    returned = PyMem_Calloc(nb_regions, sizeof(short **));
+    if (!returned) return NULL;
+    for (int i = 0; input[i]; i++) {
+        returned[i] = make_score_array_region(input[i]);
+        if (!returned[i]) {
+            free_input((char ****)returned);
+            return NULL;
+        }
+    }
+    return returned;
+}
+
 typedef struct {
     int steps;
     int score;
@@ -358,33 +479,37 @@ static int add_to_blist(broad_link_list_t **list, broad_node_t node, int nb_coor
     return 0;
 }
 
-static int node_score(coords *node_coords, coords *goals, int nb_coords)
+static int node_score(coords *node_coords, short ***region_score, int nb_coords)
 {
-    int max_score = (abs(goals->x - node_coords->x) + abs(goals->y - node_coords->y));
-    int new_score;
-
-    for (int i = 1; i < nb_coords; i++) {
-        new_score = (abs(goals[i].x - node_coords[i].x) + abs(goals[i].y - node_coords[i].y));
-        if (new_score > max_score) max_score = new_score;
+    int score = 0;
+    for (int i = 0; i < nb_coords; i++) {
+        score += region_score[i][node_coords[i].y][node_coords[i].x];
     }
-    return max_score;
+    return score;
 }
 
-static int test_one_b(broad_link_list_t **list, char ***region, int dx, int dy, broad_node_t from, coords *goals, int nb_coords, PyObject *visited)
+static int test_one_b(broad_link_list_t **list, char ***region, int dx, int dy, broad_node_t from, int nb_coords, PyObject *visited, short ***region_score)
 {
     coords *new_coords = PyMem_Calloc(nb_coords, sizeof(coords));
+    int went_forward = 0;
 
     for (int i = 0; i < nb_coords; i++) {
         int sx = from.coords[i].x + dx;
         int sy = from.coords[i].y + dy;
         if (sx < 0 || sy < 0 || !region[i][sy] || region[i][sy][sx] == '#' || region[i][sy][sx] == '\0') {
-            new_coords[i] = from.coords[i];
+            new_coords[i] = from.coords[i]; // automatically did not advance
         } else {
             new_coords[i].x = sx;
             new_coords[i].y = sy;
+            if (region_score[i][sy][sx] <= region_score[i][from.coords[i].y][from.coords[i].y]) went_forward = 1;
         }
     }
-    broad_node_t new_node = {.coords = new_coords, .steps = from.steps + 1, .score = node_score(new_coords, goals, nb_coords)};
+    if (!went_forward) {
+        // or not stayed in place
+        PyMem_Free(new_coords);
+        return 0;
+    }
+    broad_node_t new_node = {.coords = new_coords, .steps = from.steps + 1, .score = node_score(new_coords, region_score, nb_coords)};
     // check if visited (which is now a dict), has already the same coordinates with less steps
     if (add_to_blist(list, new_node, nb_coords, visited) < 0) {
         PyMem_Free(new_coords);
@@ -393,13 +518,13 @@ static int test_one_b(broad_link_list_t **list, char ***region, int dx, int dy, 
     return 0;
 }
 
-static int add_4_pos_b(broad_link_list_t **list, char ***region, broad_node_t node, coords *goals, int nb_coords, PyObject *visited)
+static int add_4_pos_b(broad_link_list_t **list, char ***region, broad_node_t node, int nb_coords, PyObject *visited, short ***region_score)
 {
 
-    if (test_one_b(list, region, -1, 0, node, goals, nb_coords, visited) < 0) return -1;
-    if (test_one_b(list, region, 1, 0, node, goals, nb_coords, visited) < 0) return -1;
-    if (test_one_b(list, region, 0, -1, node, goals, nb_coords, visited) < 0) return -1;
-    return test_one_b(list, region, 0, 1, node, goals, nb_coords, visited);
+    if (test_one_b(list, region, -1, 0, node, nb_coords, visited, region_score) < 0) return -1;
+    if (test_one_b(list, region, 1, 0, node, nb_coords, visited, region_score) < 0) return -1;
+    if (test_one_b(list, region, 0, -1, node, nb_coords, visited, region_score) < 0) return -1;
+    return test_one_b(list, region, 0, 1, node, nb_coords, visited, region_score);
 }
 
 static int nb_slots(char ***region)
@@ -421,7 +546,7 @@ static void free_blist(broad_link_list_t *list)
     }
 }
 
-static int broadcast_min_region(char ***region)
+static int broadcast_min_region(char ***region, short ***region_score)
 {
     int nb_coords = nb_slots(region);
     coords *goals = PyMem_Calloc(nb_coords, sizeof(coords));
@@ -441,7 +566,7 @@ static int broadcast_min_region(char ***region)
     }
 
     broad_link_list_t *list = NULL;
-    broad_node_t node = {.coords = robots, .score = node_score(robots, goals, nb_coords), .steps = 0};
+    broad_node_t node = {.coords = robots, .score = node_score(robots, region_score, nb_coords), .steps = 0};
 
     if (add_to_blist(&list, node, nb_coords, best_steps) < 0) {
         PyMem_Free(robots);
@@ -475,7 +600,7 @@ static int broadcast_min_region(char ***region)
             return node.steps;
         }
 
-        if (add_4_pos_b(&list, region, node, goals, nb_coords, best_steps) < 0) {
+        if (add_4_pos_b(&list, region, node, nb_coords, best_steps, region_score) < 0) {
             free_blist(list);
             PyMem_Free(node.coords);
             fprintf(stderr, "allocation error.\n");
@@ -501,13 +626,20 @@ static void part2(void)
 
     if (!input) return;
     printf("made input.\n");
+    short ****score_table = make_score_array(input);
+    if (!score_table) {
+        printf("failed to make score of table.\n");
+        free_input(input);
+        return;
+    }
     printf("please hold, this one's long but does ultimately works.\n");
     unsigned long long score = 1;
     long long tmp_val;
     for (int i = 0; input[i]; i++) {
-        tmp_val = broadcast_min_region(input[i]);
+        tmp_val = (long long)broadcast_min_region(input[i], score_table[i]);
         if (tmp_val < 0) {
             free_input(input);
+            free_input((char ****)score_table);
             return;
         }
         score *= (unsigned long long)tmp_val;
@@ -515,6 +647,7 @@ static void part2(void)
     }
     printf("Day 10, part two answer: %llu\n", score);
     free_input(input);
+    free_input((char ****)score_table);
 }
 
 #include "../day_00/main.c"

@@ -22,7 +22,7 @@ static const char *const HELP_MESSAGE = ""
 
 static wchar_t **get_input(int *out_len)
 {
-    PyObject *input = read_input("inputs/day_09.txt");
+    PyObject *input = read_input("inputs/real_day_09.twt");
 
     if (!input) {
         return NULL;
