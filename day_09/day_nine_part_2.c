@@ -1,6 +1,38 @@
-/* included inside day_nine.c */
+/* included inside day_nine.c 
+ * MT did get made by AI
+ * my prunning was good, and the size of the list you can see would be the same without MT
+ * It helped getting the answer in less than a night, instead of running it for a full day
+ */
 
 #include <Python.h> // for the IDE
+#include <errno.h>
+#include <pthread.h>
+#include <time.h>
+
+#define SOLVER_WORKER_COUNT 12
+
+static void *worker_pymem_calloc(size_t count, size_t size)
+{
+    PyGILState_STATE gil_state = PyGILState_Ensure();
+    void *result = PyMem_Calloc(count, size);
+    PyGILState_Release(gil_state);
+    return result;
+}
+
+static void *worker_pymem_realloc(void *ptr, size_t size)
+{
+    PyGILState_STATE gil_state = PyGILState_Ensure();
+    void *result = PyMem_Realloc(ptr, size);
+    PyGILState_Release(gil_state);
+    return result;
+}
+
+static void worker_pymem_free(void *ptr)
+{
+    PyGILState_STATE gil_state = PyGILState_Ensure();
+    PyMem_Free(ptr);
+    PyGILState_Release(gil_state);
+}
 
 #define IS_LEFT_BLOCKING(a, x, y, mx, my) ((((x) - 1) < 0 || !(a[(y) * (mx) + (x) - 1] & CONNECTS_RIGHT)) ? CONNECTS_LEFT : 0)
 #define IS_RIGHT_BLOCKING(a, x, y, mx, my) ((((x) + 1) >= mx || !(a[(y) * (mx) + (x) + 1] & CONNECTS_LEFT)) ? CONNECTS_RIGHT : 0)
@@ -85,16 +117,17 @@ int reallocate_data(coord_list *list)
     size_t new_size = list->cap ? list->cap * 2 : 1024;
 
     if (!list->data) {
-        list->data = PyMem_Calloc(new_size * 2, sizeof(int));
+        list->data = worker_pymem_calloc(new_size * 2, sizeof(int));
         if (!list->data) return -1;
+        list->cap = new_size;
         return 0;
     } else {
-        void *tmp = PyMem_Realloc(list->data, new_size);
+        void *tmp = worker_pymem_realloc(list->data, new_size * 2 * sizeof(int));
         if (!tmp) {
-            PyMem_Free(list->data);
             return -1;
         }
         list->data = tmp;
+        list->cap = new_size;
         return 0;
     }
 }
@@ -131,10 +164,10 @@ static void pop_coord_list(coord_list *list, int *x, int *y)
 
 static void free_coord_list(coord_list *list)
 {
-    PyMem_Free(list->data);
+    worker_pymem_free(list->data);
 }
 
-static int check_integrity(u_int8_t *input, int max_x, int max_y, u_int8_t *visited)
+static int check_integrity(u_int8_t *input, int max_x, int max_y)
 {
     /* checks if any problem happened
      * problems:
@@ -147,52 +180,63 @@ static int check_integrity(u_int8_t *input, int max_x, int max_y, u_int8_t *visi
             if (input[i * max_x + j] == 1 ||
                 input[i * max_x + j] == 2 ||
                 input[i * max_x + j] == 4 ||
-                input[i * max_x + j] == 8) return -1;
-            if ((input[i * max_x + j] & CONNECTS_LEFT) && (IS_LEFT_BLOCKING(input, j, i, max_x, max_y))) return -1;
-            if ((input[i * max_x + j] & CONNECTS_RIGHT) && (IS_RIGHT_BLOCKING(input, j, i, max_x, max_y))) return -1;
-            if ((input[i * max_x + j] & CONNECTS_UP) && (IS_UP_BLOCKING(input, j, i, max_x, max_y))) return -1;
-            if ((input[i * max_x + j] & CONNECTS_DOWN) && (IS_DOWN_BLOCKING(input, j, i, max_x, max_y))) return -1;
+                input[i * max_x + j] == 8) return 1;
+            if ((input[i * max_x + j] & CONNECTS_LEFT) && (IS_LEFT_BLOCKING(input, j, i, max_x, max_y))) return 1;
+            if ((input[i * max_x + j] & CONNECTS_RIGHT) && (IS_RIGHT_BLOCKING(input, j, i, max_x, max_y))) return 1;
+            if ((input[i * max_x + j] & CONNECTS_UP) && (IS_UP_BLOCKING(input, j, i, max_x, max_y))) return 1;
+            if ((input[i * max_x + j] & CONNECTS_DOWN) && (IS_DOWN_BLOCKING(input, j, i, max_x, max_y))) return 1;
         }
     }
-    memset(visited, 0, sizeof(u_int8_t) * max_x * max_y);
+
+    u_int8_t *visited = worker_pymem_calloc((size_t)max_x * (size_t)max_y, sizeof(*visited));
     if (!visited) return -1;
     coord_list list = {.first = 0, .last = 0, .cap = 0, .data = NULL};
-    if (add_to_coord_list(&list, 0, 0, max_x, visited) < 0) return -1;
+    int result = 0;
+
+    if (add_to_coord_list(&list, 0, 0, max_x, visited) < 0) {
+        result = -1;
+        goto cleanup;
+    }
     int x;
     int y;
     while (list.first != list.last) {
         pop_coord_list(&list, &x, &y);
         if (input[y * max_x + x] & CONNECTS_LEFT) {
             if (add_to_coord_list(&list, x - 1, y, max_x, visited) < 0) {
-                free_coord_list(&list);
-                return -1;
+                result = -1;
+                goto cleanup;
             }
         }
         if (input[y * max_x + x] & CONNECTS_RIGHT) {
             if (add_to_coord_list(&list, x + 1, y, max_x, visited) < 0) {
-                free_coord_list(&list);
-                return -1;
+                result = -1;
+                goto cleanup;
             }
         }
         if (input[y * max_x + x] & CONNECTS_UP) {
             if (add_to_coord_list(&list, x, y - 1, max_x, visited) < 0) {
-                free_coord_list(&list);
-                return -1;
+                result = -1;
+                goto cleanup;
             }
         }
         if (input[y * max_x + x] & CONNECTS_DOWN) {
             if (add_to_coord_list(&list, x, y + 1, max_x, visited) < 0) {
-                free_coord_list(&list);
-                return -1;
+                result = -1;
+                goto cleanup;
             }
         }
     }
     for (int i = 0; i < max_x * max_y; i++) {
         if (visited[i] == 0 && input[i] != 0) {
-            return -1;
+            result = 1;
+            break;
         }
     }
-    return 0;
+
+cleanup:
+    free_coord_list(&list);
+    worker_pymem_free(visited);
+    return result;
 }
 
 static u_int8_t POSSIBLE_VALUES[] = {
@@ -263,31 +307,47 @@ static int find_possible_connections(u_int8_t *input, int max_x, int max_y, u_in
 
 static u_int8_t *copy_input(u_int8_t *input, int max_x, int max_y)
 {
-    u_int8_t *new_arr = PyMem_Calloc((size_t)max_x * (size_t)max_y, sizeof(u_int8_t));
+    u_int8_t *new_arr = worker_pymem_calloc((size_t)max_x * (size_t)max_y, sizeof(u_int8_t));
 
+    if (!new_arr) return NULL;
     memcpy(new_arr, input, max_x * max_y * sizeof(u_int8_t));
     return new_arr;
 }
 
-typedef struct node_s {
-    u_int8_t *input;
-    size_t score;
-} node;
-
 typedef struct linked_list_s {
-    node input;
+    u_int8_t *input;
     struct linked_list_s *next;
 } link_list;
 
-static u_int8_t *pop_link(link_list **list)
+typedef struct {
+    pthread_mutex_t mutex;
+    pthread_cond_t cond;
+    link_list *head;
+    link_list *tail;
+    size_t queued;
+    size_t active;
+    size_t processed;
+    int stop;
+    int error;
+    int max_x;
+    int max_y;
+    u_int8_t *solution;
+} search_context;
+
+enum {
+    SEARCH_ERROR_NONE,
+    SEARCH_ERROR_MEMORY,
+    SEARCH_ERROR_THREAD,
+};
+
+static link_list *pop_link(link_list **list, link_list **end)
 {
     if (!list || !(*list)) return NULL;
     link_list *curr = (*list);
-    link_list *next = curr->next;
-    u_int8_t *returned = curr->input.input;
-    PyMem_Free(curr);
-    (*list) = next;
-    return returned;
+    (*list) = curr->next;
+    curr->next = NULL;
+    if (!(*list)) (*end) = NULL;
+    return curr;
 }
 
 static void free_list(link_list *list)
@@ -297,73 +357,43 @@ static void free_list(link_list *list)
     link_list *next;
     while (curr) {
         next = curr->next;
-        PyMem_Free(curr->input.input);
+        PyMem_Free(curr->input);
+        PyMem_Free(curr);
         curr = next;
     }
     return;
 }
 
-/* counts the number of dots in the input */
-static size_t node_score(u_int8_t *input, int max_x, int max_y)
+static link_list *create_link(u_int8_t *input)
 {
-    size_t count = 0;
-    for (int i = 0; i < max_y; i++) {
-        for (int j = 0; j < max_x; j++) {
-            if (IS_DOT(input[i * max_x + j])) count++;
-        }
-    }
-    return count;
+    link_list *new_link = worker_pymem_calloc(1, sizeof(link_list));
+
+    if (new_link) new_link->input = input;
+    return new_link;
 }
 
 /* add a new link_list made from input into the list */
-static int add_into_list(link_list **list, u_int8_t *input, int max_x, int max_y)
+static int add_into_list(link_list **list, link_list **end, u_int8_t *input)
 {
-    link_list *new_link = PyMem_Calloc(1, sizeof(link_list));
+    link_list *new_link = create_link(input);
 
     if (!new_link) return -1;
-    new_link->input.input = input;
-    new_link->input.score = node_score(input, max_x, max_y);
-    new_link->next = NULL;
-    if (!(*list)) {
+    if (!(*end)) {
         (*list) = new_link;
+        (*end) = new_link;
         return 0;
     }
-    if ((*list)->input.score < new_link->input.score) {
-        new_link->next = (*list);
-        (*list) = new_link;
-        return 0;
-    }
-    link_list *iter = (*list);
-    while (iter->next) {
-        if (iter->next->input.score > new_link->input.score) {
-            new_link->next = iter->next;
-            iter->next = new_link;
-            return 0;
-        }
-        iter = iter->next;
-    }
-    iter->next = new_link;
+    (*end)->next = new_link;
+    (*end) = new_link;
     return 0;
 }
 
-static size_t debug_len_list(link_list *list)
+static int search_is_stopped(search_context *context)
 {
-    size_t i = 0;
-
-    while (list) {
-        i++;
-        list = list->next;
-    }
-    return i;
-}
-
-static void print_score_last_node(link_list *list)
-{
-    if (!list) return;
-    while (list->next) {
-        list = list->next;
-    }
-    printf("score of last node: %zu\n", list->input.score);
+    pthread_mutex_lock(&context->mutex);
+    int stopped = context->stop;
+    pthread_mutex_unlock(&context->mutex);
+    return stopped;
 }
 
 static void add_until_cant_arr(u_int8_t *array, int max_x, int max_y)
@@ -380,9 +410,9 @@ static void add_until_cant_arr(u_int8_t *array, int max_x, int max_y)
                     if (collector[0] != 0 && collector[1] == 1) {
                         array[i * max_x + j] = collector[0];
                         if (!(collector[0] & CONNECTS_LEFT) && j > 0) array[i * max_x + j - 1] &= ~CONNECTS_RIGHT;
-                        if (!(collector[0] & CONNECTS_RIGHT) && j < max_x) array[i * max_x + j + 1] &= ~CONNECTS_LEFT;
+                        if (!(collector[0] & CONNECTS_RIGHT) && j < max_x - 1) array[i * max_x + j + 1] &= ~CONNECTS_LEFT;
                         if (!(collector[0] & CONNECTS_UP) && i > 0) array[(i - 1) * max_x + j] &= ~CONNECTS_DOWN;
-                        if (!(collector[0] & CONNECTS_DOWN) && i < max_y) array[(i + 1) * max_x + j] &= ~CONNECTS_UP;
+                        if (!(collector[0] & CONNECTS_DOWN) && i < max_y - 1) array[(i + 1) * max_x + j] &= ~CONNECTS_UP;
                         modified = 1;
                     }
                 }
@@ -400,7 +430,7 @@ static wchar_t **input_from_arr(u_int8_t *array, int max_x, int max_y)
     for (int i = 0; i < max_y; i++) {
         new[i] = PyMem_Calloc(max_x + 1, sizeof(wchar_t));
         if (!new[i]) {
-            for (int j = 0; j < i; j++) PyMem_Free(new[i]);
+            for (int j = 0; j < i; j++) PyMem_Free(new[j]);
             PyMem_Free(new);
             return NULL;
         }
@@ -427,81 +457,266 @@ static wchar_t **input_from_arr(u_int8_t *array, int max_x, int max_y)
     return new;
 }
 
-static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
+static void append_link_locked(search_context *context, link_list *link)
 {
-    /*
-     * Method:
-     * make copy of input
-     * put it into a linked list.
-     * solve the path using continue_until_cant
-     * gets all possibilities for first point using find_possible_connections
-     * make new nodes for each possibilities
-     * continue until either there are no more nodes, or one circuit fullfill the conditions
-     */
-    u_int8_t *new_in = input_to_arr(in, max_x, max_y);
-    u_int8_t *visited = PyMem_Calloc(max_x * max_y, sizeof(u_int8_t));
-    link_list *list = NULL;
-    u_int8_t nexts[7] = {0};
-    int iter = 0;
-    add_until_cant_arr(new_in, max_y, max_x);
-    if (add_into_list(&list, new_in, max_x, max_y) < 0) {PyMem_Free(new_in); fprintf(stderr, "allocation error.\n"); return NULL;}
-    while (list) {
-        if (iter % 1000 == 0) {
-            printf("---------------------\n--- Iteration n°%d ---\n---------------------\n", iter);
-            printf("score of first node: %zu\n", list->input.score);
-            printf("size of list: %zu\n", debug_len_list(list));
-            print_score_last_node(list);
+    link->next = context->head;
+    if (!context->tail) context->tail = link;
+    context->head = link;
+    context->queued++;
+}
+
+static void stop_search(search_context *context, int error)
+{
+    pthread_mutex_lock(&context->mutex);
+    if (!context->stop) {
+        context->stop = 1;
+        context->error = error;
+    }
+    pthread_cond_broadcast(&context->cond);
+    pthread_mutex_unlock(&context->mutex);
+}
+
+static int debug_score(u_int8_t *input, int max_x, int max_y)
+{
+    int score = 0;
+
+    for (int i = 0; i < max_y; i++) {
+        for (int j = 0; j < max_x; j++) {
+            if (IS_DOT(input[i * max_x + j])) score++;
         }
-        iter++;
-        u_int8_t *input = pop_link(&list);
-        if (!input) {
-            free_list(list);
-            PyMem_Free(visited);
-            fprintf(stderr, "allocation error.\n");
-            return NULL; // weird error
+    }
+    return score;
+}
+
+static void *search_worker(void *arg)
+{
+    search_context *context = arg;
+
+    for (;;) {
+        pthread_mutex_lock(&context->mutex);
+        while (!context->stop && !context->head) {
+            if (context->active == 0) {
+                context->stop = 1;
+                pthread_cond_broadcast(&context->cond);
+                break;
+            }
+            pthread_cond_wait(&context->cond, &context->mutex);
+        }
+        if (context->stop) {
+            pthread_mutex_unlock(&context->mutex);
+            return NULL;
+        }
+
+        link_list *work = pop_link(&context->head, &context->tail);
+        context->queued--;
+        context->active++;
+        size_t iteration = context->processed++;
+        size_t queue_size = context->queued;
+        int first_score = -1;
+        int last_score = -1;
+        if (iteration % 25000 == 0) {
+            if (context->head) first_score = debug_score(context->head->input, context->max_x, context->max_y);
+            if (context->tail) last_score = debug_score(context->tail->input, context->max_x, context->max_y);
+        }
+        pthread_mutex_unlock(&context->mutex);
+
+        u_int8_t *input = work->input;
+        worker_pymem_free(work);
+        if (iteration % 25000 == 0) {
+            printf("---------------------\n--- Iteration n°%zu ---\n---------------------\n", iteration);
+            printf("size of list: %zu\n", queue_size);
+            if (first_score >= 0) printf("score of first node: %d\n", first_score);
+            if (last_score >= 0) printf("score of last node: %d\n", last_score);
         }
         int dot_x;
         int dot_y;
-        if (find_possible_connections(input, max_x, max_y, nexts, &dot_x, &dot_y) == 1) {
-            PyMem_Free(visited);
-            free_list(list);
-            return input;
+        u_int8_t nexts[7] = {0};
+        if (find_possible_connections(input, context->max_x, context->max_y, nexts, &dot_x, &dot_y) == 1) {
+            pthread_mutex_lock(&context->mutex);
+            if (!context->stop) {
+                context->solution = input;
+                input = NULL;
+                context->stop = 1;
+            }
+            context->active--;
+            pthread_cond_broadcast(&context->cond);
+            pthread_mutex_unlock(&context->mutex);
+            worker_pymem_free(input);
+            return NULL;
         }
+
+        int error = SEARCH_ERROR_NONE;
         for (int i = 0; nexts[i] != 0; i++) {
-            u_int8_t *new_input = copy_input(input, max_x, max_y);
+            if (search_is_stopped(context)) break;
+            u_int8_t *new_input = copy_input(input, context->max_x, context->max_y);
             if (!new_input) {
-                free_list(list);
-                PyMem_Free(visited);
-                fprintf(stderr, "allocation error.\n");
-                return NULL;
+                error = SEARCH_ERROR_MEMORY;
+                break;
             }
-            new_input[dot_y * max_x + dot_x] = nexts[i];
-            if (!(nexts[i] & CONNECTS_LEFT) && dot_x > 0) new_input[dot_y * max_x + dot_x - 1] &= ~CONNECTS_RIGHT;
-            if (!(nexts[i] & CONNECTS_RIGHT) && dot_x < max_x) new_input[dot_y * max_x + dot_x + 1] &= ~CONNECTS_LEFT;
-            if (!(nexts[i] & CONNECTS_UP) && dot_y > 0) new_input[(dot_y - 1) * max_x + dot_x] &= ~CONNECTS_DOWN;
-            if (!(nexts[i] & CONNECTS_DOWN) && dot_y < max_y) new_input[(dot_y + 1) * max_x + dot_x] &= ~CONNECTS_UP;
-            /* if (check_integrity(new_input, max_x, max_y)) {
-                PyMem_Free(new_input); // error in system (it loops in the middle, or some parts doesn't get explored)
+            new_input[dot_y * context->max_x + dot_x] = nexts[i];
+            if (!(nexts[i] & CONNECTS_LEFT) && dot_x > 0) new_input[dot_y * context->max_x + dot_x - 1] &= ~CONNECTS_RIGHT;
+            if (!(nexts[i] & CONNECTS_RIGHT) && dot_x < context->max_x - 1) new_input[dot_y * context->max_x + dot_x + 1] &= ~CONNECTS_LEFT;
+            if (!(nexts[i] & CONNECTS_UP) && dot_y > 0) new_input[(dot_y - 1) * context->max_x + dot_x] &= ~CONNECTS_DOWN;
+            if (!(nexts[i] & CONNECTS_DOWN) && dot_y < context->max_y - 1) new_input[(dot_y + 1) * context->max_x + dot_x] &= ~CONNECTS_UP;
+
+            int integrity = check_integrity(new_input, context->max_x, context->max_y);
+            if (integrity < 0) {
+                worker_pymem_free(new_input);
+                error = SEARCH_ERROR_MEMORY;
+                break;
+            }
+            if (integrity > 0) {
+                worker_pymem_free(new_input);
                 continue;
             }
-            */
-            add_until_cant_arr(new_input, max_y, max_x);
-            if (check_integrity(input, max_x, max_y, visited)) {
-                PyMem_Free(new_input); // error in system (it loops in the middle, or some parts doesn't get explored)
-                continue;
+
+            link_list *link = create_link(new_input);
+            if (!link) {
+                worker_pymem_free(new_input);
+                error = SEARCH_ERROR_MEMORY;
+                break;
             }
-            if (add_into_list(&list, new_input, max_x, max_y) < 0) {
-                PyMem_Free(new_input);
-                PyMem_Free(input);
-                free_list(list);
-                PyMem_Free(visited);
-                fprintf(stderr, "allocation error.\n");
-                return NULL;
+            pthread_mutex_lock(&context->mutex);
+            if (context->stop) {
+                pthread_mutex_unlock(&context->mutex);
+                worker_pymem_free(link->input);
+                worker_pymem_free(link);
+                break;
+            }
+            append_link_locked(context, link);
+            pthread_cond_broadcast(&context->cond);
+            pthread_mutex_unlock(&context->mutex);
+        }
+
+        worker_pymem_free(input);
+        pthread_mutex_lock(&context->mutex);
+        context->active--;
+        if (error != SEARCH_ERROR_NONE && !context->stop) {
+            context->stop = 1;
+            context->error = error;
+        } else if (!context->stop && !context->head && context->active == 0) {
+            context->stop = 1;
+        }
+        pthread_cond_broadcast(&context->cond);
+        int stopped = context->stop;
+        pthread_mutex_unlock(&context->mutex);
+        if (stopped) return NULL;
+    }
+}
+
+static int wait_for_search(search_context *context)
+{
+    for (;;) {
+        int stopped;
+        int wait_error = 0;
+        Py_BEGIN_ALLOW_THREADS
+        pthread_mutex_lock(&context->mutex);
+        if (!context->stop) {
+            struct timespec deadline;
+            if (clock_gettime(CLOCK_REALTIME, &deadline) != 0) {
+                wait_error = errno;
+            } else {
+                deadline.tv_nsec += 100000000L;
+                if (deadline.tv_nsec >= 1000000000L) {
+                    deadline.tv_sec++;
+                    deadline.tv_nsec -= 1000000000L;
+                }
+                int rc = pthread_cond_timedwait(&context->cond, &context->mutex, &deadline);
+                if (rc != 0 && rc != ETIMEDOUT) wait_error = rc;
             }
         }
-        PyMem_Free(input);
+        stopped = context->stop;
+        pthread_mutex_unlock(&context->mutex);
+        Py_END_ALLOW_THREADS
+
+        if (wait_error) {
+            stop_search(context, SEARCH_ERROR_THREAD);
+            return 0;
+        }
+        if (PyErr_CheckSignals() < 0) {
+            stop_search(context, SEARCH_ERROR_NONE);
+            return 1;
+        }
+        if (stopped) return 0;
     }
-    PyMem_Free(visited);
+}
+
+static u_int8_t *solve_path(wchar_t **in, int max_x, int max_y)
+{
+    u_int8_t *new_in = input_to_arr(in, max_x, max_y);
+    if (!new_in) {
+        if (!PyErr_Occurred()) PyErr_NoMemory();
+        return NULL;
+    }
+
+    search_context context = {
+        .max_x = max_x,
+        .max_y = max_y,
+    };
+    int rc = pthread_mutex_init(&context.mutex, NULL);
+    if (rc != 0) {
+        PyMem_Free(new_in);
+        PyErr_SetString(PyExc_RuntimeError, "could not initialize day 9 search mutex");
+        return NULL;
+    }
+    rc = pthread_cond_init(&context.cond, NULL);
+    if (rc != 0) {
+        pthread_mutex_destroy(&context.mutex);
+        PyMem_Free(new_in);
+        PyErr_SetString(PyExc_RuntimeError, "could not initialize day 9 search condition");
+        return NULL;
+    }
+    if (add_into_list(&context.head, &context.tail, new_in) < 0) {
+        pthread_cond_destroy(&context.cond);
+        pthread_mutex_destroy(&context.mutex);
+        PyMem_Free(new_in);
+        PyErr_NoMemory();
+        return NULL;
+    }
+    context.queued = 1;
+
+    pthread_t workers[SOLVER_WORKER_COUNT];
+    int worker_count = 0;
+    for (; worker_count < SOLVER_WORKER_COUNT; worker_count++) {
+        rc = pthread_create(&workers[worker_count], NULL, search_worker, &context);
+        if (rc != 0) {
+            stop_search(&context, SEARCH_ERROR_THREAD);
+            break;
+        }
+    }
+
+    int interrupted = 0;
+    if (worker_count == SOLVER_WORKER_COUNT) interrupted = wait_for_search(&context);
+
+    int join_error = 0;
+    Py_BEGIN_ALLOW_THREADS
+    for (int i = 0; i < worker_count; i++) {
+        if (pthread_join(workers[i], NULL) != 0) join_error = 1;
+    }
+    Py_END_ALLOW_THREADS
+
+    if (join_error && context.error == SEARCH_ERROR_NONE) context.error = SEARCH_ERROR_THREAD;
+    u_int8_t *solution = context.solution;
+    free_list(context.head);
+    pthread_cond_destroy(&context.cond);
+    pthread_mutex_destroy(&context.mutex);
+
+    if (interrupted) {
+        PyMem_Free(solution);
+        return NULL;
+    }
+    if (context.error == SEARCH_ERROR_MEMORY) {
+        PyMem_Free(solution);
+        PyErr_NoMemory();
+        return NULL;
+    }
+    if (context.error == SEARCH_ERROR_THREAD) {
+        PyMem_Free(solution);
+        PyErr_SetString(PyExc_RuntimeError, "day 9 search worker failed");
+        return NULL;
+    }
+    if (solution) return solution;
+
     fprintf(stderr, "No solution.\n");
     return NULL;
 }
@@ -519,6 +734,11 @@ static void part2(void)
         return;
     }
     input = input_from_arr(solve, max_x, size);
+    if (!input) {
+        PyMem_Free(solve);
+        if (!PyErr_Occurred()) PyErr_NoMemory();
+        return;
+    }
     fprintf(stderr, "grid:\n");
     for (int i = 0; i < size; i++) {
         fprintf(stderr, "%ls\n", input[i]);
